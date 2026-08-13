@@ -1,0 +1,66 @@
+---
+import { getCollection } from 'astro:content';
+import Icon from '../../components/Icon.astro';
+import PostSummary from '../../components/PostSummary.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  getCategories,
+  getCategoryPath,
+  getPostsByCategory,
+  getPostsByLocale,
+  sortPosts,
+  type Locale,
+} from '../../lib/posts';
+
+const locale: Locale = 'zh';
+
+export async function getStaticPaths() {
+  const posts = sortPosts(await getCollection('posts'));
+  const localePosts = getPostsByLocale(posts, 'zh');
+
+  return getCategories(localePosts).map((category) => ({
+    params: { category: category.name },
+    props: {
+      category: category.name,
+      posts: getPostsByCategory(localePosts, category.name),
+      categories: getCategories(localePosts),
+    },
+  }));
+}
+
+const { category, posts, categories } = Astro.props;
+---
+
+<BaseLayout
+  title={`分类：${category}`}
+  description={`浏览“${category}”分类下的全部文章。`}
+  pageClass="content-page"
+>
+  <section class="archive-page">
+    <a class="back-link" href="/archive/">
+      <Icon name="arrow-right" size={16} class="back-link__arrow" />
+      <span data-i18n="term.back">返回归档</span>
+    </a>
+    <header class="page-header">
+      <p class="eyebrow">Category</p>
+      <h1>{category}</h1>
+      <p>{posts.length} <span data-i18n="term.catUnit">篇文章</span></p>
+    </header>
+
+    <nav class="term-switcher" aria-label="全部分类">
+      {categories.map((item) => (
+        <a
+          href={getCategoryPath(item.name, locale)}
+          class:list={[item.name === category && 'is-current']}
+        >
+          <span>{item.name}</span>
+          <small>{item.count}</small>
+        </a>
+      ))}
+    </nav>
+
+    <div class="post-list">
+      {posts.map((post) => <PostSummary post={post} compact />)}
+    </div>
+  </section>
+</BaseLayout>

@@ -1,0 +1,66 @@
+---
+import { getCollection } from 'astro:content';
+import Icon from '../../components/Icon.astro';
+import PostSummary from '../../components/PostSummary.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  getPostsByTag,
+  getTagPath,
+  getTags,
+  getPostsByLocale,
+  sortPosts,
+  type Locale,
+} from '../../lib/posts';
+
+const locale: Locale = 'zh';
+
+export async function getStaticPaths() {
+  const posts = sortPosts(await getCollection('posts'));
+  const localePosts = getPostsByLocale(posts, 'zh');
+
+  return getTags(localePosts).map((tag) => ({
+    params: { tag: tag.name },
+    props: {
+      tag: tag.name,
+      posts: getPostsByTag(localePosts, tag.name),
+      tags: getTags(localePosts),
+    },
+  }));
+}
+
+const { tag, posts, tags } = Astro.props;
+---
+
+<BaseLayout
+  title={`标签：${tag}`}
+  description={`浏览带有“${tag}”标签的全部文章。`}
+  pageClass="content-page"
+>
+  <section class="archive-page">
+    <a class="back-link" href="/archive/">
+      <Icon name="arrow-right" size={16} class="back-link__arrow" />
+      <span data-i18n="term.back">返回归档</span>
+    </a>
+    <header class="page-header">
+      <p class="eyebrow">Tag</p>
+      <h1>{tag}</h1>
+      <p>{posts.length} <span data-i18n="term.tagUnit">篇文章</span></p>
+    </header>
+
+    <nav class="term-switcher" aria-label="全部标签">
+      {tags.map((item) => (
+        <a
+          href={getTagPath(item.name, locale)}
+          class:list={[item.name === tag && 'is-current']}
+        >
+          <span>{item.name}</span>
+          <small>{item.count}</small>
+        </a>
+      ))}
+    </nav>
+
+    <div class="post-list">
+      {posts.map((post) => <PostSummary post={post} compact />)}
+    </div>
+  </section>
+</BaseLayout>

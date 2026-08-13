@@ -1,0 +1,19 @@
+---
+import { getCollection } from 'astro:content';
+import PostDetail from '../../../components/pages/PostDetail.astro';
+import { getPostSlug, getPostsByLocale, sortPosts } from '../../../lib/posts';
+
+export async function getStaticPaths() {
+  const posts = sortPosts(await getCollection('posts'));
+  const enPosts = getPostsByLocale(posts, 'en');
+
+  return enPosts.map((post) => ({
+    params: { slug: getPostSlug(post) },
+    props: { post },
+  }));
+}
+
+const { post } = Astro.props;
+---
+
+<PostDetail post={post} locale="en" />

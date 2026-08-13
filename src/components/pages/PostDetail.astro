@@ -1,0 +1,203 @@
+---
+import { getCollection, render } from 'astro:content';
+import CommentsBox from '../CommentsBox.astro';
+import Icon from '../Icon.astro';
+import QuoteComment from '../QuoteComment.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { t, htmlLang, type Locale } from '../../i18n/ui';
+import {
+  absoluteUrl,
+  formatDate,
+  getAdjacentPosts,
+  getPostCategory,
+  getPostCover,
+  getPostDescription,
+  getPostPath,
+  getPostTags,
+  getPostUpdatedDate,
+  getReadingMinutes,
+  getRelatedPosts,
+  getPostsByLocale,
+  site,
+  sortPosts,
+} from '../../lib/posts';
+
+interface Props {
+  post: import('astro:content').CollectionEntry<'posts'>;
+  locale: Locale;
+}
+
+const { post, locale } = Astro.props;
+const allPosts = sortPosts(await getCollection('posts'));
+const localePosts = getPostsByLocale(allPosts, locale);
+const { Content, headings } = await render(post);
+const category = getPostCategory(post);
+const tags = getPostTags(post);
+const description = getPostDescription(post);
+const cover = getPostCover(post);
+const readingMinutes = getReadingMinutes(post);
+const { newer, older } = getAdjacentPosts(localePosts, post);
+const relatedPosts = getRelatedPosts(localePosts, post);
+const tableOfContents = headings.filter((heading) => heading.depth >= 2 && heading.depth <= 3);
+
+// Group h3s under their parent h2 so the sidebar can reveal a section's
+// children only while reading that section (same pattern as the notes index).
+type TocGroup = { slug: string; text: string; children: { slug: string; text: string }[] };
+const tocGroups: TocGroup[] = [];
+for (const heading of tableOfContents) {
+  if (heading.depth === 2 || tocGroups.length === 0) {
+    tocGroups.push({ slug: heading.slug, text: heading.text, children: [] });
+  } else {
+    tocGroups[tocGroups.length - 1].children.push({ slug: heading.slug, text: heading.text });
+  }
+}
+
+const updatedDate = getPostUpdatedDate(post);
+const articleSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: post.data.title,
+  description,
+  inLanguage: htmlLang[locale],
+  url: absoluteUrl(getPostPath(post)),
+  mainEntityOfPage: absoluteUrl(getPostPath(post)),
+  ...(post.data.date ? { datePublished: post.data.date.toISOString() } : {}),
+  ...(updatedDate ? { dateModified: updatedDate.toISOString() } : {}),
+  author: { '@type': 'Person', name: post.data.author ?? site.author, url: site.url },
+  publisher: { '@type': 'Person', name: site.author, url: site.url },
+  ...(cover ? { image: cover } : {}),
+  ...(tags.length > 0 ? { keywords: tags.join(', ') } : {}),
+};
+---
+
+<BaseLayout
+  title={post.data.title}
+  description={description}
+  pageClass="article-page"
+  image={cover}
+  type="article"
+  locale={locale}
+  jsonLd={articleSchema}
+>
+  <article class:list={['article', tableOfContents.length >= 2 && 'article--toc']}>
+    <a class="back-link" href="/">
+      <Icon name="arrow-right" size={16} class="back-link__arrow" />
+      {t(locale, 'post.back')}
+    </a>
+
+    <header class="article__header">
+      <div class="post-meta">
+        {category && <span>{category}</span>}
+        {post.data.date && (
+          <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date, locale)}</time>
+        )}
+        {post.data.updated && (
+          <span>{t(locale, 'post.updated')} {formatDate(post.data.updated, locale)}</span>
+        )}
+        <span>{readingMinutes} {t(locale, 'post.minRead')}</span>
+      </div>
+      <h1>{post.data.title}</h1>
+      <p>{description}</p>
+      {tags.length > 0 && (
+        <div class="tag-list" aria-label="标签">
+          {tags.map((tag) => <span>{tag}</span>)}
+        </div>
+      )}
+      {/* Cover stays in header only when there's no TOC sidebar */}
+      {cover && tableOfContents.length < 2 && (
+        <img
+          class="article__cover"
+          src={cover}
+          alt=""
+          loading="eager"
+          fetchpriority="high"
+          referrerpolicy="no-referrer"
+          onerror="this.onerror=null;this.src='/covers/default-cover.svg'"
+        />
+      )}
+    </header>
+
+    <div class="article__body">
+      <div class="article__main">
+        {/* When a TOC sidebar exists, cover moves here so it sits beside the TOC */}
+        {cover && tableOfContents.length >= 2 && (
+          <img
+            class="article__cover"
+            src={cover}
+            alt=""
+            loading="eager"
+            fetchpriority="high"
+            referrerpolicy="no-referrer"
+            onerror="this.onerror=null;this.src='/covers/default-cover.svg'"
+          />
+        )}
+        <div class="post-content">
+          <Content />
+        </div>
+
+        <footer class="article__footer">
+          {(newer || older) && (
+            <nav class="post-nav" aria-label="相邻文章">
+              {older && (
+                <a class="post-nav__prev" href={getPostPath(older)}>
+                  <span>{t(locale, 'post.prev')}</span>
+                  <strong>{older.data.title}</strong>
+                </a>
+              )}
+              {newer && (
+                <a class="post-nav__next" href={getPostPath(newer)}>
+                  <span>{t(locale, 'post.next')}</span>
+                  <strong>{newer.data.title}</strong>
+                </a>
+              )}
+            </nav>
+          )}
+
+          {relatedPosts.length > 0 && (
+            <section class="related-posts" aria-labelledby="related-heading">
+              <h2 id="related-heading">{t(locale, 'post.related')}</h2>
+              <div class="related-posts__grid">
+                {relatedPosts.map((relatedPost) => (
+                  <a href={getPostPath(relatedPost)}>
+                    <span>{getPostCategory(relatedPost) ?? t(locale, 'post.fallbackCat')}</span>
+                    <strong>{relatedPost.data.title}</strong>
+                    <small>{getPostDescription(relatedPost)}</small>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+        </footer>
+      </div>
+
+      {tableOfContents.length >= 2 && (
+        <aside class="article__aside">
+          <nav class="toc" aria-labelledby="toc-heading">
+            <h2 id="toc-heading">{t(locale, 'post.toc')}</h2>
+            <ol>
+              {tocGroups.map((group) => (
+                <li class="toc__group toc__item--depth-2">
+                  <a href={`#${group.slug}`}>{group.text}</a>
+                  {group.children.length > 0 && (
+                    <div class="toc__sub">
+                      <ol class="toc__children">
+                        {group.children.map((child) => (
+                          <li class="toc__item--depth-3">
+                            <a href={`#${child.slug}`}>{child.text}</a>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </aside>
+      )}
+    </div>
+
+    <QuoteComment />
+    <CommentsBox />
+  </article>
+</BaseLayout>

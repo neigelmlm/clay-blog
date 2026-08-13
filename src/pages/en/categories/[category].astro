@@ -1,0 +1,67 @@
+---
+import { getCollection } from 'astro:content';
+import Icon from '../../../components/Icon.astro';
+import PostSummary from '../../../components/PostSummary.astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import {
+  getCategories,
+  getCategoryPath,
+  getPostsByCategory,
+  getPostsByLocale,
+  sortPosts,
+  type Locale,
+} from '../../../lib/posts';
+
+const locale: Locale = 'en';
+
+export async function getStaticPaths() {
+  const posts = sortPosts(await getCollection('posts'));
+  const localePosts = getPostsByLocale(posts, 'en');
+
+  return getCategories(localePosts).map((category) => ({
+    params: { category: category.name },
+    props: {
+      category: category.name,
+      posts: getPostsByCategory(localePosts, category.name),
+      categories: getCategories(localePosts),
+    },
+  }));
+}
+
+const { category, posts, categories } = Astro.props;
+---
+
+<BaseLayout
+  title={`Category: ${category}`}
+  description={`Browse all posts in the "${category}" category.`}
+  pageClass="content-page"
+  locale="en"
+>
+  <section class="archive-page">
+    <a class="back-link" href="/archive/">
+      <Icon name="arrow-right" size={16} class="back-link__arrow" />
+      <span data-i18n="term.back">Back to archive</span>
+    </a>
+    <header class="page-header">
+      <p class="eyebrow">Category</p>
+      <h1>{category}</h1>
+      <p>{posts.length} <span data-i18n="term.catUnit">posts in this category</span></p>
+    </header>
+
+    <nav class="term-switcher" aria-label="All categories">
+      {categories.map((item) => (
+        <a
+          href={getCategoryPath(item.name, locale)}
+          class:list={[item.name === category && 'is-current']}
+        >
+          <span>{item.name}</span>
+          <small>{item.count}</small>
+        </a>
+      ))}
+    </nav>
+
+    <div class="post-list">
+      {posts.map((post) => <PostSummary post={post} compact />)}
+    </div>
+  </section>
+</BaseLayout>
